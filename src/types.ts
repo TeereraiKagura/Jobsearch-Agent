@@ -1,0 +1,119 @@
+export type TrackId = "A" | "B" | "C" | "D";
+
+export interface Track {
+  id: TrackId;
+  name: string;
+  priority: number;
+  queries: string[];
+}
+
+export interface SearchConfig {
+  version: string;
+  candidate: string;
+  last_run_date?: string;
+  schedule: { days: string[]; time_local: string; timezone: string };
+  search: {
+    url_template: string;
+    canonical_job_url: string;
+    recency_codes: Record<string, string>;
+    default_window_days: number;
+    max_window_days: number;
+    max_report_items: number;
+    authwall_retries: number;
+  };
+  tracks: Track[];
+  exclusions: {
+    title_patterns: string[];
+    device_field_specialist_patterns: string[];
+    non_us: boolean;
+    never_exclude_for: string[];
+  };
+  scoring: {
+    weights: Record<string, number>;
+    tiers: { top_pick: number; strong: number; worth_a_look: number };
+    deep_read_threshold: number;
+    preferred_locations_full_score: string[];
+    hub_locations: string[];
+    known_gaps: string[];
+    differentiators: Record<string, number>;
+  };
+  seen_job_ids: string[];
+}
+
+/** One result card as read from a search page, before any judgement. */
+export interface JobCard {
+  job_id: string;
+  title: string;
+  company: string;
+  location: string;
+  /** Raw posted-age text, e.g. "2 days ago". */
+  age_text: string;
+  /** ISO date (YYYY-MM-DD) when the page exposed one or it could be derived. */
+  posted: string | null;
+  early_applicant: boolean;
+  url: string;
+  query: string;
+  also_listed_in: string[];
+}
+
+export type ExclusionCategory = "engineering" | "device_sales" | "finance" | "academic" | "other";
+
+export interface Window {
+  run_date: string;
+  since: string;
+  days: number;
+  recency_code: string;
+}
+
+export interface Differentiators {
+  psychiatry_neurology: boolean;
+  clinical_ai_digital_evaluation: boolean;
+  vc_diligence_fundraising: boolean;
+  device_biotech_commercialization: boolean;
+  global_public_health: boolean;
+}
+
+/** The parts of the rubric that need judgement; Claude supplies these. */
+export interface Judgement {
+  job_id: string;
+  track: TrackId | null;
+  exclude: "engineering" | "device_sales" | "finance" | "academic" | "non_us" | "off_target" | null;
+  track_fit: number;
+  qualification_match: number;
+  differentiators: Differentiators;
+  employer_signal: number;
+  /** Hard requirement she can't meet (e.g. active US medical licence); forces Stretch tier. */
+  hard_requirement_gap: string | null;
+  remote: boolean | null;
+  why: string;
+  gap: string;
+}
+
+export type Tier = "top_pick" | "strong" | "worth_a_look" | "stretch";
+
+export interface ScoreBreakdown {
+  track_fit: number;
+  qualification_match: number;
+  differentiator_leverage: number;
+  seniority_realism: number;
+  location_logistics: number;
+  freshness_competition: number;
+  employer_signal: number;
+}
+
+export interface ScoredJob {
+  card: JobCard;
+  track: TrackId;
+  score: number;
+  breakdown: ScoreBreakdown;
+  tier: Tier;
+  why: string;
+  gap: string;
+  deep_read: boolean;
+}
+
+export interface RetrievalResult {
+  cards: JobCard[];
+  not_retrieved: string[];
+  source: "LinkedIn via browser" | "web search fallback";
+}

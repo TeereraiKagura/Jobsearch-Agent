@@ -1,0 +1,154 @@
+{
+  "version": "1.0",
+  "candidate": "Example Candidate, MD, MPH",
+  "schedule": {
+    "days": [
+      "Mon",
+      "Wed",
+      "Fri"
+    ],
+    "time_local": "07:00",
+    "timezone": "Africa/Johannesburg"
+  },
+  "search": {
+    "url_template": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20States&f_TPR={recency}&sortBy=DD",
+    "canonical_job_url": "https://www.linkedin.com/jobs/view/{job_id}",
+    "recency_codes": {
+      "1d": "r86400",
+      "5d": "r432000",
+      "7d": "r604800",
+      "14d": "r1209600"
+    },
+    "default_window_days": 7,
+    "max_window_days": 14,
+    "max_report_items": 40,
+    "authwall_retries": 1
+  },
+  "tracks": [
+    {
+      "id": "A",
+      "name": "Clinical AI / Health Tech",
+      "priority": 1,
+      "queries": [
+        "\"Clinical AI\" OR \"Healthcare AI\" OR \"Medical AI\" specialist OR lead OR strategy",
+        "\"Clinical Product Manager\" OR \"Clinical Product Lead\" OR \"Clinical Product Specialist\" OR \"Member of Clinical Staff\"",
+        "\"AI evaluation\" clinical OR \"clinical AI evaluation\" OR \"clinical AI safety\" OR \"clinical validation\" AI",
+        "physician AI trainer OR \"medical AI\" reviewer OR \"clinical prompt\" OR \"LLM\" physician",
+        "\"Medical Director\" AI OR \"Head of AI\" medical OR \"AI strategy\" healthcare OR \"digital therapeutics\"",
+        "\"Clinical Specialist\" AI OR \"mental health\" AI OR \"health optimization\""
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Healthcare VC / Innovation / Investing",
+      "priority": 2,
+      "queries": [
+        "healthcare \"venture capital\" OR \"life sciences venture\" OR \"healthcare investing\" OR ventures associate health",
+        "\"venture studio\" OR \"entrepreneur in residence\" OR \"venture fellow\" OR \"new ventures\" health",
+        "\"corporate venture\" healthcare OR \"health ventures\" OR \"impact investing\" health OR \"origination\" biotech",
+        "\"search and evaluation\" OR \"portfolio strategy\" OR \"clinical diligence\" OR \"scientific diligence\""
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Technology Commercialization",
+      "priority": 3,
+      "queries": [
+        "\"technology transfer\" OR \"technology commercialization\" OR \"licensing manager\" OR \"innovation ventures\"",
+        "\"new ventures\" medical school OR \"technology ventures\" university OR \"venture development\" health",
+        "\"business development\" licensing health OR \"translational\" accelerator OR \"commercialization\" digital health"
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Neuroscience Medical / Commercial",
+      "priority": 4,
+      "queries": [
+        "\"Medical Science Liaison\" psychiatry OR neurology OR neuroscience OR CNS",
+        "\"Global Medical\" neuroscience OR psychiatry OR \"medical affairs\" psychiatry director"
+      ]
+    }
+  ],
+  "exclusions": {
+    "title_patterns": [
+      "Software Engineer",
+      "ML Engineer",
+      "Machine Learning Engineer",
+      "Data Engineer",
+      "Forward Deployed Engineer",
+      "Investment Banking",
+      "Equity Research",
+      "Hedge Fund",
+      "Private Equity Associate",
+      "Assistant Professor",
+      "Associate Professor",
+      "Faculty",
+      "Postdoctoral"
+    ],
+    "device_field_specialist_patterns": [
+      "Clinical Specialist - ",
+      "Clinical Specialist, Sales",
+      "Therapy Development Specialist",
+      "Robotic Clinical Specialist",
+      "Clinical Applications Specialist"
+    ],
+    "non_us": true,
+    "never_exclude_for": [
+      "seniority stretch",
+      "missing US licence",
+      "location"
+    ]
+  },
+  "scoring": {
+    "weights": {
+      "track_fit": 25,
+      "qualification_match": 25,
+      "differentiator_leverage": 15,
+      "seniority_realism": 10,
+      "location_logistics": 10,
+      "freshness_competition": 10,
+      "employer_signal": 5
+    },
+    "tiers": {
+      "top_pick": 75,
+      "strong": 60,
+      "worth_a_look": 45
+    },
+    "deep_read_threshold": 60,
+    "preferred_locations_full_score": [
+      "Remote",
+      "New Jersey",
+      "New York",
+      "Pennsylvania",
+      "Virginia",
+      "Illinois"
+    ],
+    "hub_locations": [
+      "Boston",
+      "Cambridge",
+      "San Francisco",
+      "Bay Area",
+      "Washington, DC"
+    ],
+    "known_gaps": [
+      "hands-on LLM/generative AI evaluation",
+      "EHR/HL7/FHIR",
+      "product management tenure",
+      "production coding",
+      "US medical licence",
+      "dermatology",
+      "GI",
+      "oncology/hematology",
+      "transplant",
+      "functional/longevity medicine"
+    ],
+    "differentiators": {
+      "psychiatry_neurology": 5,
+      "clinical_ai_digital_evaluation": 4,
+      "vc_diligence_fundraising": 3,
+      "device_biotech_commercialization": 2,
+      "global_public_health": 1
+    }
+  },
+  "seen_job_ids": []
+}

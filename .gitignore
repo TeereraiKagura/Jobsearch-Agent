@@ -1,0 +1,8 @@
+node_modules/
+.env
+# Personal inputs and outputs: candidate brief, ledger, reports
+data/
+reports/
+# Browser profile holds the LinkedIn session cookie
+.browser-profile/
+*.tmp
