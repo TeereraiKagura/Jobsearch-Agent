@@ -17,6 +17,7 @@ async function main() {
     case "run": {
       const result = await runSearch({
         source: flag("web") ? "web" : "browser",
+        scorer: option("scorer") === "claude" ? "claude" : "rules",
         dryRun: flag("dry-run"),
         runDate: option("date"),
       });
@@ -60,7 +61,7 @@ async function main() {
     }
 
     default:
-      console.log("Usage: tsx src/cli.ts <run [--dry-run] [--web] [--date YYYY-MM-DD] | retrieve [--query Q] [--headed] | login>");
+      console.log("Usage: tsx src/cli.ts <run [--dry-run] [--scorer rules|claude] [--web] [--date YYYY-MM-DD] | retrieve [--query Q] [--headed] | login>");
       process.exitCode = 1;
   }
 }

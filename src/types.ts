@@ -20,6 +20,8 @@ export interface SearchConfig {
     max_window_days: number;
     max_report_items: number;
     authwall_retries: number;
+    /** Most full postings opened per run (default 40). */
+    max_deep_reads?: number;
   };
   tracks: Track[];
   exclusions: {
@@ -36,6 +38,8 @@ export interface SearchConfig {
     hub_locations: string[];
     known_gaps: string[];
     differentiators: Record<string, number>;
+    /** Employer-signal 5 list for rule-based scoring; defaults to the brief's applied-to companies. */
+    preferred_employers?: string[];
   };
   seen_job_ids: string[];
 }

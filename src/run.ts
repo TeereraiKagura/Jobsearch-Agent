@@ -6,7 +6,8 @@ import { selectForReport } from "./rank.js";
 import { machineReadable, renderReport, type ReportInput } from "./report.js";
 import { retrieveAll, type LinkedInRun } from "./retrieve/linkedin.js";
 import { retrieveViaWebSearch } from "./retrieve/websearch.js";
-import { Judge } from "./score/judge.js";
+import { RuleJudge } from "./score/heuristics.js";
+import { Judge, MODEL } from "./score/judge.js";
 import { scoreJob } from "./score/rules.js";
 import { screen } from "./screen.js";
 import type { JobCard, ScoredJob } from "./types.js";
@@ -15,6 +16,8 @@ import { planWindow, todayIn } from "./window.js";
 export interface RunOptions {
   /** "browser" falls back to web search if the browser can't start; "web" skips the browser. */
   source?: "browser" | "web";
+  /** "rules" (free, default) or "claude" (needs ANTHROPIC_API_KEY). */
+  scorer?: "rules" | "claude";
   /** Write the report but leave search-config.json (ledger, last_run_date) untouched. */
   dryRun?: boolean;
   runDate?: string;
@@ -50,9 +53,11 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
   if (browser) {
     ({ cards, not_retrieved: notRetrieved } = browser);
     source = "LinkedIn via browser";
-  } else {
+  } else if (process.env.ANTHROPIC_API_KEY) {
     ({ cards, not_retrieved: notRetrieved } = await retrieveViaWebSearch(config, window, log));
     source = "web search fallback";
+  } else {
+    throw new Error("Browser unavailable and no ANTHROPIC_API_KEY for the web-search fallback; nothing retrieved.");
   }
 
   try {
@@ -62,7 +67,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     log(`Retrieved ${norm.retrieved}, new ${norm.fresh.length}, rule-excluded ${norm.fresh.length - kept.length}`);
 
     // Step 5: first-pass score from title + snippet
-    const judge = new Judge(config, brief);
+    const judge = opts.scorer === "claude" ? new Judge(config, brief) : new RuleJudge(config, brief);
+    log(`Scoring: ${opts.scorer === "claude" ? `Claude (${MODEL})` : "rule-based"}`);
     const judgements = await judge.judge(kept);
     const unscored = kept.length - judgements.size;
     if (kept.length && !judgements.size) throw new Error("Scoring failed for every posting; check ANTHROPIC_API_KEY and the log above.");
@@ -78,8 +84,13 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
       scored.set(card.job_id, scoreJob(card, j, config, runDate, false));
     }
 
-    // Deep read: open the full posting only for first-pass scores at or above the threshold
-    const deep = [...scored.values()].filter((s) => s.score >= config.scoring.deep_read_threshold).map((s) => s.card);
+    // Deep read: open the full posting only for first-pass scores at or above the threshold,
+    // best first, capped to keep runs short and page loads few.
+    const deep = [...scored.values()]
+      .filter((s) => s.score >= config.scoring.deep_read_threshold)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, config.search.max_deep_reads ?? 40)
+      .map((s) => s.card);
     if (deep.length && browser) {
       log(`Deep-reading ${deep.length} postings`);
       const descriptions = await browser.descriptions(deep.map((c) => c.url));
@@ -103,7 +114,7 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     const items = selectForReport([...scored.values()], config);
     const input: ReportInput = {
       window,
-      source,
+      source: `${source} · Scoring: ${opts.scorer === "claude" ? "Claude" : "rule-based"}`,
       retrieved: norm.retrieved,
       new_after_dedup: norm.fresh.length,
       excluded,
