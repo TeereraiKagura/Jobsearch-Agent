@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { normalize } from "../src/normalize.js";
+import { allJobIds, baseTitle, normalize } from "../src/normalize.js";
 import { selectForReport } from "../src/rank.js";
-import { renderReport } from "../src/report.js";
+import { machineReadable, renderFullList, renderReport } from "../src/report.js";
 import { parseRawCards } from "../src/retrieve/parse.js";
 import { idForUrl } from "../src/retrieve/websearch.js";
 import { cronFor } from "../src/scheduler.js";
@@ -170,5 +170,80 @@ describe("misc", () => {
     expect(idForUrl("https://www.linkedin.com/jobs/view/4483107067/")).toBe("4483107067");
     expect(idForUrl("https://jobs.lever.co/acme/abc")).toMatch(/^ext-/);
     expect(idForUrl("https://jobs.lever.co/acme/abc?src=1")).toBe(idForUrl("https://jobs.lever.co/acme/abc"));
+  });
+});
+
+describe("merging roles across territories", () => {
+  const w = planWindow({ ...config(), last_run_date: "2026-11-04" }, "2026-11-06");
+  const amgen = (id: string, title: string, location: string) => card({ job_id: id, title, company: "Amgen", location, posted: "2026-11-06", url: `https://www.linkedin.com/jobs/view/${id}` });
+
+  it("strips territories but keeps the therapy area", () => {
+    expect(baseTitle("Medical Science Liaison - Bone Health - NY")).toBe("Medical Science Liaison - Bone Health");
+    expect(baseTitle("Senior Medical Science Liaison - Bone Health - Eastern MA, RI")).toBe("Senior Medical Science Liaison - Bone Health");
+    expect(baseTitle("Senior Medical Science Liaison - Bone Health - Austin/San Antonio, TX")).toBe("Senior Medical Science Liaison - Bone Health");
+    expect(baseTitle("Medical Science Liaison-Obesity and Related Conditions-San Jose, CA")).toBe("Medical Science Liaison-Obesity and Related Conditions");
+    expect(baseTitle("Medical Science Liaison - Southeast Region (FL, GA, PR)")).toBe("Medical Science Liaison");
+    expect(baseTitle("Director, Field Medical Affairs, West Coast")).toBe("Director, Field Medical Affairs");
+    expect(baseTitle("Field Medical Director, Neuroscience (West)")).toBe("Field Medical Director, Neuroscience");
+    expect(baseTitle("Medical Director - Central Nervous System")).toBe("Medical Director - Central Nervous System");
+    expect(baseTitle("Sr Director, Translational Research Scientist - MD/PhD")).toBe("Sr Director, Translational Research Scientist - MD/PhD");
+  });
+  it("makes one row for a batch, keeping every ID and link", () => {
+    const { fresh } = normalize(
+      [
+        amgen("1", "Medical Science Liaison - Bone Health - NY", "Albany, NY"),
+        amgen("2", "Senior Medical Science Liaison - Bone Health - Eastern MA, RI", "Boston, MA"),
+        amgen("3", "Medical Science Liaison - Bone Health - NJ", "Newark, NJ"),
+        amgen("4", "Medical Science Liaison - Obesity - NY", "Albany, NY"),
+      ],
+      [],
+      w,
+    );
+    expect(fresh).toHaveLength(2);
+    expect(fresh[0]).toMatchObject({ title: "Medical Science Liaison - Bone Health (also Senior)", also_listed_in: ["Boston, MA", "Newark, NJ"] });
+    expect(allJobIds(fresh[0]!)).toEqual(["1", "2", "3"]);
+    expect(fresh[1]!.title).toBe("Medical Science Liaison - Obesity - NY");
+  });
+  it("scores a merged role on its best location", () => {
+    const merged = card({ location: "Austin, TX", also_listed_in: ["Newark, NJ"] });
+    expect(scoreJob(merged, judgement(), config(), "2026-10-27", false).breakdown.location_logistics).toBe(10);
+  });
+});
+
+describe("no silent cuts", () => {
+  const cfg = config();
+  const w = planWindow({ ...cfg, last_run_date: "2026-10-24" }, "2026-10-27");
+  const shown = scoreJob(card({ merged_jobs: [{ job_id: "4500000002", url: "https://www.linkedin.com/jobs/view/4500000002", location: "Boston, MA" }] }), judgement(), cfg, "2026-10-27", false);
+  const cut = scoreJob(card({ job_id: "4500000009", title: "Cut Role" }), judgement({ job_id: "4500000009", track_fit: 10 }), cfg, "2026-10-27", false);
+  const input = {
+    window: w, source: "LinkedIn via browser", retrieved: 2, new_after_dedup: 2, excluded: emptyCounts(), not_retrieved: [], items: [shown], unscored: 0, all_scored: [shown, cut],
+    coverage: [{ query: "q1", loaded: 70, estimate: "4,000+", reached_end: false }, { query: "q2", loaded: 12, estimate: "12", reached_end: true }],
+  };
+
+  it("counts cut jobs and links the full list", () => {
+    expect(renderReport(input, cfg)).toContain("Scored 2 · Shown 1 · Not shown 1 (all scored jobs: [2026-10-27-all.md](2026-10-27-all.md))");
+  });
+  it("lists every scored job, marking which were shown", () => {
+    const all = renderFullList(input);
+    expect(all).toMatch(/\| yes \| \[Clinical AI Specialist\]/);
+    expect(all).toMatch(/\| no \| \[Cut Role\]/);
+  });
+  it("links merged listings and records all their IDs as shown", () => {
+    const md = renderReport(input, cfg);
+    expect(md).toContain("(also: [Boston, MA](https://www.linkedin.com/jobs/view/4500000002))");
+    expect(machineReadable(input).new_job_ids).toEqual(["4500000001", "4500000002"]);
+  });
+  it("flags searches that stopped before the end", () => {
+    const md = renderReport(input, cfg);
+    expect(md).toContain("Coverage: 1 of 2 searches stopped before the end");
+    expect(md).toContain("| q1 | 70 | 4,000+ | **no** |");
+    expect(md).toContain("| q2 | 12 | 12 | yes |");
+  });
+});
+
+describe("merging by the posting's own city", () => {
+  it("treats a state-less city in the title as a territory", () => {
+    expect(baseTitle("MSL-Obesity and Related Conditions-West Los Angeles", "Los Angeles, CA")).toBe("MSL-Obesity and Related Conditions");
+    expect(baseTitle("Medical Director - Immunology", "Boston, MA")).toBe("Medical Director - Immunology");
   });
 });

@@ -22,6 +22,9 @@ Scheduler (Mon/Wed/Fri 07:00, config timezone)
 - **Optional Claude scoring.** `--scorer claude` swaps the judgement criteria for Claude (`claude-opus-5-5`, Zod-validated structured outputs). It needs `ANTHROPIC_API_KEY` and costs API credits. Either way, seniority, location and freshness are computed in [`src/score/rules.ts`](src/score/rules.ts), and the report stores each score's breakdown so it can be audited.
 - **No fabrication by construction.** Items only come from pages the browser loaded. With Claude scoring, results for job IDs it wasn't given are discarded. In web-search fallback, a posting is kept only if its URL appears in the actual search results.
 - **Idempotent.** `seen_job_ids` in `search-config.json` is the ledger, so re-runs are safe. `last_run_date` only advances when every query was retrieved and every posting scored. After a partial run, the next window still covers what was missed.
+- **One row per role.** The same role at one company across territories or levels ("MSL - Bone Health - NY", "Senior MSL - Bone Health - Eastern MA, RI") becomes one row, with a link to each listing. It scores on its best location, and every merged job ID goes in the ledger.
+- **Nothing is cut silently.** The report header counts scored, shown and not-shown jobs, and `reports/<date>-all.md` lists every scored job. Jobs that aren't shown stay out of the ledger, but can age out of the next run's window.
+- **Coverage is reported.** A "Search coverage" table shows how many results each search loaded against LinkedIn's estimate, and whether it reached the end.
 - **Degrades gracefully.** A sign-in wall is retried once, then the query is listed under "Not retrieved". If the browser can't start and an API key is set, the run falls back to Claude web search and says so in the report header.
 - **Read-only.** The agent never applies, messages, signs in or submits anything. Sign-in is done by hand in a visible browser (`npm run login`).
 - **Tuned by config, not code.** Queries, weights, tiers, exclusions and schedule live in `data/search-config.json`.
@@ -72,5 +75,7 @@ For unattended runs on Windows, Task Scheduler can call `npm run run` directly i
 Tiers: ★ Top pick ≥ 75 · Strong 60–74 · Worth a look 45–59 · Stretch < 45 (Tracks A–C only, max 5). A role that hard-requires something the candidate can't have (e.g. an active US medical licence) is tiered Stretch and flagged, not dropped.
 
 ## Caveats
+
+**Results are incomplete by nature.** Signed-out LinkedIn search stopped at 60 postings per search in testing, however far the page was scrolled, and results aren't strictly newest-first. A broad search can therefore miss most of a large hiring batch: in one test, a broad MSL search found 0 of 13 Amgen bone health roles, while adding the company name found all 13.
 
 LinkedIn's terms prohibit automated access. This tool keeps volume low (one page per query, a few runs a week, randomized delays) and is read-only, but running it on a signed-in account is at your own risk. Page markup changes over time. If `npm run retrieve` stops finding cards, update the selectors in [`src/retrieve/linkedin.ts`](src/retrieve/linkedin.ts).

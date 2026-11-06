@@ -65,7 +65,8 @@ export function scoreJob(card: JobCard, j: Judgement, config: SearchConfig, runD
     qualification_match: clamp(j.qualification_match, w.qualification_match ?? 25),
     differentiator_leverage: differentiatorLeverage(j.differentiators, config),
     seniority_realism: seniorityRealism(card.title),
-    location_logistics: locationLogistics(card.location, j.remote, config),
+    // A merged role can be applied to in any of its locations, so the best one counts.
+    location_logistics: Math.max(...[card.location, ...card.also_listed_in].map((l) => locationLogistics(l, j.remote, config))),
     freshness_competition: freshness(card.posted, runDate, card.early_applicant),
     employer_signal: clamp(j.employer_signal, w.employer_signal ?? 5),
   };

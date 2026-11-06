@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadBrief, loadConfig, REPORTS_DIR, saveConfig } from "./config.js";
-import { normalize } from "./normalize.js";
-import { selectForReport } from "./rank.js";
-import { machineReadable, renderReport, type ReportInput } from "./report.js";
+import { allJobIds, normalize } from "./normalize.js";
+import { compareJobs, selectForReport } from "./rank.js";
+import { fullListName, machineReadable, renderFullList, renderReport, type ReportInput } from "./report.js";
 import { retrieveAll, type LinkedInRun } from "./retrieve/linkedin.js";
 import { retrieveViaWebSearch } from "./retrieve/websearch.js";
 import { RuleJudge } from "./score/heuristics.js";
@@ -111,7 +111,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     }
 
     // Steps 6-7: rank, select, write
-    const items = selectForReport([...scored.values()], config);
+    const allScored = [...scored.values()].sort((a, b) => compareJobs(a, b, config));
+    const items = selectForReport(allScored, config);
     const input: ReportInput = {
       window,
       source: `${source} · Scoring: ${opts.scorer === "claude" ? "Claude" : "rule-based"}`,
@@ -121,6 +122,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
       not_retrieved: notRetrieved,
       items,
       unscored,
+      all_scored: allScored,
+      coverage: browser?.coverage,
     };
     const report = renderReport(input, config);
 
@@ -128,7 +131,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     const reportPath = path.join(REPORTS_DIR, `${runDate}.md`);
     fs.writeFileSync(reportPath, report, "utf8");
     fs.writeFileSync(path.join(REPORTS_DIR, `${runDate}.json`), JSON.stringify(machineReadable(input), null, 2), "utf8");
-    log(`Report: ${reportPath} (${items.length} items)`);
+    fs.writeFileSync(path.join(REPORTS_DIR, fullListName(runDate)), renderFullList(input), "utf8");
+    log(`Report: ${reportPath} (${items.length} of ${allScored.length} scored jobs)`);
 
     // Persist: the ledger only grows with IDs actually shown, and only on a real run.
     // If any query or posting was missed, last_run_date stays put so the next run's
@@ -136,12 +140,13 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     if (!opts.dryRun) {
       const fresh = loadConfig();
       const ledger = new Set(fresh.seen_job_ids);
-      for (const j of items) ledger.add(j.card.job_id);
+      const shownIds = items.flatMap((j) => allJobIds(j.card));
+      for (const id of shownIds) ledger.add(id);
       fresh.seen_job_ids = [...ledger].sort();
       const complete = notRetrieved.length === 0 && unscored === 0;
       if (complete) fresh.last_run_date = runDate;
       saveConfig(fresh);
-      log(`Ledger: +${items.length} job IDs${complete ? `, last_run_date=${runDate}` : "; last_run_date kept (incomplete run)"}`);
+      log(`Ledger: +${shownIds.length} job IDs${complete ? `, last_run_date=${runDate}` : "; last_run_date kept (incomplete run)"}`);
     }
     return { reportPath, report, items };
   } finally {

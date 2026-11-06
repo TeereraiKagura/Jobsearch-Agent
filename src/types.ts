@@ -22,6 +22,8 @@ export interface SearchConfig {
     authwall_retries: number;
     /** Most full postings opened per run (default 40). */
     max_deep_reads?: number;
+    /** Most "load more" rounds per search (default 8). */
+    max_scroll_rounds?: number;
   };
   tracks: Track[];
   exclusions: {
@@ -58,6 +60,17 @@ export interface JobCard {
   url: string;
   query: string;
   also_listed_in: string[];
+  /** Other listings of this role (other territories or levels) merged into this row. */
+  merged_jobs?: { job_id: string; url: string; location: string }[];
+}
+
+/** How much of one search's results was actually loaded. */
+export interface QueryCoverage {
+  query: string;
+  loaded: number;
+  /** LinkedIn's own result estimate, e.g. "4,000+"; null if the page didn't show one. */
+  estimate: string | null;
+  reached_end: boolean;
 }
 
 export type ExclusionCategory = "engineering" | "device_sales" | "finance" | "academic" | "other";

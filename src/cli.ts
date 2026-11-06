@@ -35,13 +35,15 @@ async function main() {
       const context = await openBrowser(!flag("headed"));
       try {
         const page = context.pages()[0] ?? (await context.newPage());
-        const cards = await retrieveQuery(page, config, query, window);
-        if (!cards) {
+        const result = await retrieveQuery(page, config, query, window);
+        if (!result) {
           console.log("Not retrieved (sign-in wall or no results).");
           return;
         }
+        const { cards, coverage } = result;
         const { fresh, already_seen, too_old } = normalize(cards, config.seen_job_ids, window);
-        console.log(`${cards.length} cards · ${already_seen} already seen · ${too_old} older than window · ${fresh.length} new`);
+        console.log(`${cards.length} cards · ${already_seen} already seen · ${too_old} older than window · ${fresh.length} new after merging`);
+        console.log(`Coverage: ${coverage.reached_end ? "reached the end of results" : "stopped before the end"}; LinkedIn estimates ${coverage.estimate ?? "unknown"}`);
         console.table(cards.map((c) => ({ id: c.job_id, title: c.title.slice(0, 50), company: c.company.slice(0, 28), location: c.location.slice(0, 28), posted: c.posted ?? c.age_text })));
       } finally {
         await context.close();

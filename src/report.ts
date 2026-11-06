@@ -1,5 +1,6 @@
 import type { ExclusionCounts } from "./screen.js";
-import type { ScoredJob, SearchConfig, TrackId, Window } from "./types.js";
+import { allJobIds } from "./normalize.js";
+import type { QueryCoverage, ScoredJob, SearchConfig, TrackId, Window } from "./types.js";
 import { daysBetween } from "./window.js";
 
 export interface ReportInput {
@@ -12,6 +13,9 @@ export interface ReportInput {
   items: ScoredJob[];
   /** Postings that couldn't be scored (API failure); reported, never shown as items. */
   unscored: number;
+  /** Every scored job, best first, including those cut from the report. Defaults to items. */
+  all_scored?: ScoredJob[];
+  coverage?: QueryCoverage[];
 }
 
 export interface MachineReadable {
@@ -27,6 +31,7 @@ export interface MachineReadable {
     location: string;
     posted: string | null;
     url: string;
+    also_listed: { job_id: string; url: string; location: string }[];
     why: string;
     gap: string;
     breakdown: ScoredJob["breakdown"];
@@ -50,14 +55,18 @@ export function ageLabel(posted: string | null, runDate: string): string {
 
 const scoreLabel = (j: ScoredJob) => `${j.score}${j.tier === "top_pick" ? " ★" : j.tier === "stretch" ? " (stretch)" : ""}`;
 
+/** Location for reading: each merged listing links to its own posting. */
 function location(j: ScoredJob): string {
-  return j.card.also_listed_in.length ? `${j.card.location} (also: ${j.card.also_listed_in.join("; ")})` : j.card.location;
+  const others = j.card.merged_jobs ?? [];
+  return others.length ? `${j.card.location} (also: ${others.map((m) => `[${m.location}](${m.url})`).join("; ")})` : j.card.location;
 }
+
+export const fullListName = (runDate: string) => `${runDate}-all.md`;
 
 export function machineReadable(input: ReportInput): MachineReadable {
   return {
     run_date: input.window.run_date,
-    new_job_ids: input.items.map((j) => j.card.job_id),
+    new_job_ids: input.items.flatMap((j) => allJobIds(j.card)),
     items: input.items.map((j) => ({
       job_id: j.card.job_id,
       track: j.track,
@@ -65,9 +74,10 @@ export function machineReadable(input: ReportInput): MachineReadable {
       tier: j.tier,
       title: j.card.title,
       company: j.card.company,
-      location: location(j),
+      location: j.card.location,
       posted: j.card.posted,
       url: j.card.url,
+      also_listed: j.card.merged_jobs ?? [],
       why: j.why,
       gap: j.gap,
       breakdown: j.breakdown,
@@ -93,14 +103,41 @@ function notes(input: ReportInput, config: SearchConfig): string[] {
   return out;
 }
 
+/** Every scored job, best first, so nothing the report cut is lost once the window moves on. */
+export function renderFullList(input: ReportInput): string {
+  const scored = input.all_scored ?? input.items;
+  const shown = new Set(input.items.map((j) => j.card.job_id));
+  const lines = [
+    `# All scored jobs — ${input.window.run_date}`,
+    `${scored.length} scored · ${shown.size} shown in the report · ${scored.length - shown.size} not shown. Jobs not shown aren't marked as seen, but may fall outside the next run's window.`,
+    "",
+    "| # | Score | Track | In report | Role | Company | Location | Age | Why it fits | Main gap |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+  ];
+  scored.forEach((j, i) =>
+    lines.push(
+      `| ${i + 1} | ${scoreLabel(j)} | ${j.track} | ${shown.has(j.card.job_id) ? "yes" : "no"} | [${cell(j.card.title)}](${j.card.url}) | ${cell(j.card.company)} | ${cell(location(j))} | ${ageLabel(j.card.posted, input.window.run_date)} | ${cell(j.why)} | ${cell(j.gap)} |`,
+    ),
+  );
+  return lines.join("\n") + "\n";
+}
+
+function coverageSummary(coverage: QueryCoverage[]): string {
+  const cut = coverage.filter((c) => !c.reached_end).length;
+  return `Coverage: ${cut} of ${coverage.length} searches stopped before the end of LinkedIn's results, so postings may be missing (details below)`;
+}
+
 export function renderReport(input: ReportInput, config: SearchConfig): string {
   const { window: w, excluded: x } = input;
   const totalExcluded = Object.values(x).reduce((a, b) => a + b, 0);
+  const scored = (input.all_scored ?? input.items).length;
   const lines: string[] = [
     `# Job Search Report — ${w.run_date}`,
     `Window: postings since ${w.since} (${w.days} days) · Source: ${input.source}`,
     `Retrieved ${input.retrieved} · New after de-dup ${input.new_after_dedup} · Excluded ${totalExcluded} (engineering ${x.engineering}, device sales ${x.device_sales}, finance ${x.finance}, academic ${x.academic}, other ${x.other})`,
+    `Scored ${scored} · Shown ${input.items.length} · Not shown ${scored - input.items.length} (all scored jobs: [${fullListName(w.run_date)}](${fullListName(w.run_date)}))`,
     `Not retrieved: ${input.not_retrieved.length ? input.not_retrieved.map((q) => `\`${q}\``).join("; ") : "none"}`,
+    ...(input.coverage?.length ? [coverageSummary(input.coverage)] : []),
     "",
     "## ★ Top 5 this run",
   ];
@@ -132,6 +169,11 @@ export function renderReport(input: ReportInput, config: SearchConfig): string {
   lines.push("", "## Notes");
   for (const n of notes(input, config)) lines.push(`- ${n}`);
   lines.push("- Next step: pick the roles to apply for and tailor the CV and cover letter to each (mirror the posting's language, most relevant bullets first, real gaps named briefly).");
+
+  if (input.coverage?.length) {
+    lines.push("", "## Search coverage", "| Search | Loaded | LinkedIn's estimate | Reached the end |", "|---|---|---|---|");
+    for (const c of input.coverage) lines.push(`| ${cell(c.query)} | ${c.loaded} | ${cell(c.estimate ?? "unknown")} | ${c.reached_end ? "yes" : "**no**"} |`);
+  }
 
   lines.push("", "## Machine-readable", "```json", JSON.stringify(machineReadable(input)), "```", "");
   return lines.join("\n");

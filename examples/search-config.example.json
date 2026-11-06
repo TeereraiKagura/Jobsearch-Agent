@@ -22,7 +22,8 @@
     "default_window_days": 7,
     "max_window_days": 14,
     "max_report_items": 40,
-    "authwall_retries": 1
+    "authwall_retries": 1,
+    "max_scroll_rounds": 8
   },
   "tracks": [
     {
@@ -65,7 +66,8 @@
       "priority": 4,
       "queries": [
         "\"Medical Science Liaison\" psychiatry OR neurology OR neuroscience OR CNS",
-        "\"Global Medical\" neuroscience OR psychiatry OR \"medical affairs\" psychiatry director"
+        "\"Global Medical\" neuroscience OR psychiatry OR \"medical affairs\" psychiatry director",
+        "\"Medical Science Liaison\""
       ]
     }
   ],

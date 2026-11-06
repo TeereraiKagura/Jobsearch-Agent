@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { BROWSER_PROFILE_DIR } from "../config.js";
-import type { JobCard, SearchConfig, Window } from "../types.js";
+import type { JobCard, QueryCoverage, SearchConfig, Window } from "../types.js";
 import { parseRawCards, type RawCard } from "./parse.js";
 
 /**
@@ -57,17 +57,54 @@ const EXTRACT_RAW_CARDS = `(() => {
   return out;
 })()`;
 
-/** Scroll the page and any results pane a few times so lazily rendered cards load. */
-async function loadMore(page: Page, rounds = 3): Promise<void> {
-  for (let i = 0; i < rounds; i++) {
-    await page.evaluate(() => {
-      window.scrollTo(0, document.body.scrollHeight);
-      document
-        .querySelectorAll(".jobs-search-results-list, .scaffold-layout__list, .scaffold-layout__list > div")
-        .forEach((el) => el.scrollTo(0, el.scrollHeight));
-    });
-    await pause(800, 1500);
+/** Scroll the page and any results pane, press "See more jobs" if shown, and report whether the list ended. */
+const LOAD_MORE_ROUND = `(() => {
+  window.scrollTo(0, document.body.scrollHeight);
+  document
+    .querySelectorAll(".jobs-search-results-list, .scaffold-layout__list, .scaffold-layout__list > div")
+    .forEach((el) => el.scrollTo(0, el.scrollHeight));
+  const more = document.querySelector('button.infinite-scroll-cards__show-more-button, button[aria-label="See more jobs"]');
+  if (more && more.offsetParent !== null && !more.disabled) more.click();
+  const end = document.querySelector(".see-more-jobs__viewed-all");
+  return !!(end && end.offsetParent !== null);
+})()`;
+
+const RESULT_ESTIMATE = `(() => {
+  const el = document.querySelector(".results-context-header__job-count, .jobs-search-results-list__subtitle");
+  return el ? el.textContent.trim() : null;
+})()`;
+
+export interface QueryResult {
+  cards: JobCard[];
+  coverage: QueryCoverage;
+}
+
+/**
+ * Load results until the list ends, nothing new appears for 2 rounds, or the round
+ * limit. Cards are collected every round, so a sign-in wall partway through keeps
+ * what already loaded.
+ */
+async function loadCards(page: Page, maxRounds: number): Promise<{ raw: RawCard[]; reachedEnd: boolean }> {
+  const byId = new Map<string, RawCard>();
+  const collect = async () => {
+    for (const r of (await page.evaluate(EXTRACT_RAW_CARDS)) as RawCard[]) if (!byId.has(r.id)) byId.set(r.id, r);
+  };
+  let reachedEnd = false;
+  let stale = 0;
+  try {
+    await collect();
+    for (let i = 0; i < maxRounds && stale < 2 && !reachedEnd; i++) {
+      const before = byId.size;
+      reachedEnd = (await page.evaluate(LOAD_MORE_ROUND)) as boolean;
+      await pause(1200, 2200);
+      if (isAuthwall(page.url())) break;
+      await collect();
+      stale = byId.size === before ? stale + 1 : 0;
+    }
+  } catch (err) {
+    if (!byId.size) throw err;
   }
+  return { raw: [...byId.values()], reachedEnd };
 }
 
 export async function retrieveQuery(
@@ -75,7 +112,7 @@ export async function retrieveQuery(
   config: SearchConfig,
   query: string,
   window: Window,
-): Promise<JobCard[] | null> {
+): Promise<QueryResult | null> {
   const url = searchUrl(config, query, window);
   for (let attempt = 0; attempt <= config.search.authwall_retries; attempt++) {
     if (attempt > 0) await pause(5000, 9000);
@@ -83,10 +120,12 @@ export async function retrieveQuery(
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
       await page.waitForSelector('a[href*="/jobs/view/"]', { timeout: 12_000 }).catch(() => undefined);
       if (isAuthwall(page.url())) continue;
-      await loadMore(page);
-      const raw = (await page.evaluate(EXTRACT_RAW_CARDS)) as RawCard[];
+      const estimate = (await page.evaluate(RESULT_ESTIMATE)) as string | null;
+      const { raw, reachedEnd } = await loadCards(page, config.search.max_scroll_rounds ?? 8);
       const cards = parseRawCards(raw, query, config.search.canonical_job_url);
-      if (cards.length > 0) return cards;
+      if (cards.length > 0) {
+        return { cards, coverage: { query, loaded: cards.length, estimate, reached_end: reachedEnd } };
+      }
     } catch (err) {
       console.warn(`  ! ${(err as Error).message.split("\n")[0]}`);
     }
@@ -114,6 +153,7 @@ export async function readPosting(page: Page, url: string): Promise<string | nul
 export interface LinkedInRun {
   cards: JobCard[];
   not_retrieved: string[];
+  coverage: QueryCoverage[];
   descriptions: (urls: string[]) => Promise<Map<string, string>>;
   close: () => Promise<void>;
 }
@@ -123,13 +163,15 @@ export async function retrieveAll(config: SearchConfig, window: Window, log = co
   const page = context.pages()[0] ?? (await context.newPage());
   const cards: JobCard[] = [];
   const notRetrieved: string[] = [];
+  const coverage: QueryCoverage[] = [];
   const queries = config.tracks.flatMap((t) => t.queries.map((q) => ({ track: t.id, q })));
   for (const [i, { track, q }] of queries.entries()) {
     log(`[${i + 1}/${queries.length}] Track ${track}: ${q}`);
     const found = await retrieveQuery(page, config, q, window);
     if (found) {
-      log(`  ${found.length} cards`);
-      cards.push(...found);
+      log(`  ${found.cards.length} cards${found.coverage.reached_end ? "" : ` (stopped before the end; LinkedIn estimates ${found.coverage.estimate ?? "unknown"})`}`);
+      cards.push(...found.cards);
+      coverage.push(found.coverage);
     } else {
       log("  not retrieved (sign-in wall or no results)");
       notRetrieved.push(q);
@@ -139,6 +181,7 @@ export async function retrieveAll(config: SearchConfig, window: Window, log = co
   return {
     cards,
     not_retrieved: notRetrieved,
+    coverage,
     descriptions: async (urls) => {
       const out = new Map<string, string>();
       for (const url of urls) {
