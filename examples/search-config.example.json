@@ -69,6 +69,16 @@
         "\"Global Medical\" neuroscience OR psychiatry OR \"medical affairs\" psychiatry director",
         "\"Medical Science Liaison\""
       ]
+    },
+    {
+      "id": "E",
+      "name": "Health Tech / Tech Sales",
+      "priority": 5,
+      "queries": [
+        "\"healthcare sales\" OR \"health tech sales\" OR \"digital health sales\" OR \"account executive\" healthcare",
+        "\"enterprise account executive\" health OR \"clinical sales\" OR \"solutions consultant\" healthcare OR \"life sciences\" account executive",
+        "\"account executive\" SaaS OR \"account executive\" AI OR \"sales development representative\" OR \"business development representative\""
+      ]
     }
   ],
   "exclusions": {

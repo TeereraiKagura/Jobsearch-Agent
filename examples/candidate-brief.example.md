@@ -52,6 +52,14 @@ Rule-based scoring reads these bullet lists as target titles: separate titles wi
 - MSL (CNS, psychiatry, neurology) · Medical Director / Global Medical (psychiatry, neuroscience) · Medical Affairs strategy
 - Commercial / sales-adjacent neuroscience roles (e.g. Therapeutic Specialist)
 
+
+### Track E — Health Tech / Tech Sales *(added Nov 19, 2026)*
+- Healthcare Account Executive · Digital Health Account Executive · Health Tech Sales Executive · Enterprise Account Executive (healthcare / health systems / payer / life sciences)
+- Clinical Sales Specialist (AI / digital health) · Clinical Solutions Consultant · Strategic Account Manager (health systems / payer)
+- Life Sciences Account Executive · Pharma Account Executive (SaaS / data / AI)
+- Tech sales: Account Executive (SaaS / AI) · Sales Development Representative · Business Development Representative · Solutions Consultant · Customer Success Manager (healthcare)
+_Device field sales and OR case support stay excluded (see Default exclusions)._
+
 ## 3. Default exclusions
 - e.g. pure software / ML engineering roles requiring production code
 

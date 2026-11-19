@@ -95,7 +95,7 @@ export function parseBriefTracks(brief: string): Map<TrackId, Pattern[]> {
   for (const line of brief.split(/\r?\n/)) {
     const heading = line.match(/^#{1,4}\s+(.*)/);
     if (heading) {
-      const m = heading[1]!.match(/^Track\s+([A-D])\b/);
+      const m = heading[1]!.match(/^Track\s+([A-E])\b/);
       track = m ? (m[1] as TrackId) : null;
       continue;
     }
@@ -176,6 +176,12 @@ const IMPLICIT_FINANCE = /\b(banking|banker|equity research|hedge fund|wealth ma
 const NON_US = /\b(canada|toronto|ontario|vancouver|united kingdom|england|london|ireland|india|germany|france|netherlands|switzerland|singapore|australia|mexico|brazil|china|shanghai|beijing|japan|tokyo|korea|seoul)\b/i;
 /** A deep-read posting with none of these words isn't a health role ("Licensing Manager" at a toy company). */
 const HEALTH_CONTEXT = /\b(health\w*|medic\w*|clinic\w*|biotech\w*|pharma\w*|lifescience|life sciences?|therapeut\w*|patients?|biolog\w*|hospital\w*|neuro\w*|psychiatr\w*|diseases?|drugs?|diagnos\w*)\b/i;
+/** The sales track also takes general tech sales, so a tech context is enough there. */
+const TECH_CONTEXT = /\b(saas|software|platform|cloud|AI|artificial intelligence|machine learning|data|analytics|tech\w*|digital)\b/i;
+/** Generic sales titles ("Account Executive", "Account Executive, Mid-Market") that carry no track words. */
+const SALES_TITLE = /\b(account executive|account manager|sales|business development representative|solutions? consultant|customer success)\b/i;
+/** Brief exclusion: device field sales / OR case support, even when found by a sales search. */
+const DEVICE_SALES_TITLE = /\b(surgical|orthopa?edic|spine|implant\w*|capital equipment|case coverage|operating room|territory manager)\b/i;
 const RECRUITER = /\b(staffing|recruit\w*|talent|search partners|biospace|jobs|careers|headhunt\w*)\b/i;
 // "MD" not after a comma, so "Baltimore, MD" doesn't count.
 const MD_RE = /(?<!,\s?)\b(M\.D\.|MD|MD\/DO|DO\/MD|[Pp]hysicians?|medical degree|[Dd]octor of [Mm]edicine)\b/;
@@ -200,6 +206,8 @@ export class RuleJudge {
   private queryTrack = new Map<string, TrackId>();
   private gaps: { label: string; re: RegExp }[];
   private preferredEmployers: string[];
+  /** The track whose name says "sales" (Track E), if configured. */
+  private salesTrack: TrackId | undefined;
 
   constructor(private config: SearchConfig, brief: string) {
     this.core = parseBriefTracks(brief);
@@ -219,6 +227,7 @@ export class RuleJudge {
       this.distinct.set(t.id, tokens);
       for (const q of t.queries) this.queryTrack.set(q, t.id);
     }
+    this.salesTrack = config.tracks.find((t) => /\bsales\b/i.test(t.name))?.id;
     this.gaps = config.scoring.known_gaps.map((label) => ({ label, re: gapMatcher(label) }));
     this.preferredEmployers = (config.scoring.preferred_employers ?? parseAppliedCompanies(brief)).map((c) => c.toLowerCase());
   }
@@ -236,8 +245,13 @@ export class RuleJudge {
       else if (phrase) matches.push({ track: t.id, fit: isD ? 10 : 18, reason: `matches "${phrase.text}"`, core: false });
       else if (hits >= 2) matches.push({ track: t.id, fit: 10, reason: `related to ${t.name}`, core: false });
     }
-    if (!matches.length) return null;
     const own = this.queryTrack.get(card.query);
+    // A plain sales title found by a sales-track search is adjacent; the search itself was qualified (SaaS, AI, healthcare).
+    if (own && own === this.salesTrack && SALES_TITLE.test(card.title) && !matches.some((m) => m.track === own)) {
+      const name = this.config.tracks.find((t) => t.id === own)!.name;
+      matches.push({ track: own, fit: 10, reason: `sales role found by a ${name} search`, core: false });
+    }
+    if (!matches.length) return null;
     const prio = (id: TrackId) => this.config.tracks.find((t) => t.id === id)?.priority ?? 99;
     matches.sort((a, b) => b.fit - a.fit || Number(b.track === own) - Number(a.track === own) || prio(a.track) - prio(b.track));
     return matches[0]!;
@@ -277,7 +291,10 @@ export class RuleJudge {
     if (!match) return { ...base, exclude: "off_target" };
     if (ALWAYS_ENGINEERING.test(card.title) || (!match.core && IMPLICIT_ENGINEERING.test(card.title))) return { ...base, exclude: "engineering" };
     if (NON_US.test(card.location) && remote !== true) return { ...base, exclude: "non_us" };
-    if (description && !HEALTH_CONTEXT.test(text)) return { ...base, exclude: "off_target" };
+    const isSales = match.track === this.salesTrack;
+    if (isSales && DEVICE_SALES_TITLE.test(card.title)) return { ...base, exclude: "device_sales" };
+    // The sales track includes general tech sales, so a tech context is enough there.
+    if (description && !HEALTH_CONTEXT.test(text) && !(isSales && TECH_CONTEXT.test(text))) return { ...base, exclude: "off_target" };
 
     // Qualification match: -10 per required gap, -5 per preferred gap, +5 if an MD is asked for.
     let qual = 25;

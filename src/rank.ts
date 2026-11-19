@@ -13,12 +13,14 @@ export function compareJobs(a: ScoredJob, b: ScoredJob, config: SearchConfig): n
 }
 
 /**
- * Step 6: rank and cap. Stretch items only for tracks A-C, at most 5. Every ★ item
+ * Step 6: rank and cap. Stretch items only for tracks other than D, at most 5. Every ★ item
  * is shown even if that pushes past the cap.
  */
 export function selectForReport(jobs: ScoredJob[], config: SearchConfig): ScoredJob[] {
   const sorted = [...jobs].sort((a, b) => compareJobs(a, b, config));
   const cap = config.search.max_report_items;
+  // 0 (or less) means no caps at all: every scored job, stretch and Track D included.
+  if (cap <= 0) return sorted;
   const out: ScoredJob[] = [];
   let stretch = 0;
   for (const j of sorted) {

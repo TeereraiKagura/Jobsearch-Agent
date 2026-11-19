@@ -72,7 +72,7 @@ For unattended runs on Windows, Task Scheduler can call `npm run run` directly i
 | Freshness & competition | 10 | Code (posted date, early-applicant badge) |
 | Employer signal | 5 | Rules (applied-to list, recruiter names) or Claude |
 
-Tiers: ★ Top pick ≥ 75 · Strong 60–74 · Worth a look 45–59 · Stretch < 45 (Tracks A–C only, max 5). A role that hard-requires something the candidate can't have (e.g. an active US medical licence) is tiered Stretch and flagged, not dropped.
+Tiers: ★ Top pick ≥ 75 · Strong 60–74 · Worth a look 45–59 · Stretch < 45 (not Track D, max 5). The report shows the top `max_report_items` (40 by default); set it to `0` to show every scored job with no caps. A role that hard-requires something the candidate can't have (e.g. an active US medical licence) is tiered Stretch and flagged, not dropped.
 
 ## Caveats
 

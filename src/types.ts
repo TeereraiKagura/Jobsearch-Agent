@@ -1,4 +1,4 @@
-export type TrackId = "A" | "B" | "C" | "D";
+export type TrackId = "A" | "B" | "C" | "D" | "E";
 
 export interface Track {
   id: TrackId;
@@ -18,6 +18,7 @@ export interface SearchConfig {
     recency_codes: Record<string, string>;
     default_window_days: number;
     max_window_days: number;
+    /** Most jobs in the report; 0 shows every scored job with no stretch limits. */
     max_report_items: number;
     authwall_retries: number;
     /** Most full postings opened per run (default 40). */

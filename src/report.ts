@@ -43,6 +43,7 @@ const TRACK_HEADINGS: Record<TrackId, string> = {
   B: "Track B — Healthcare VC / Innovation",
   C: "Track C — Technology Commercialization",
   D: "Track D — Neuroscience Medical / Commercial",
+  E: "Track E — Health Tech / Tech Sales",
 };
 
 const cell = (s: string) => s.replace(/\|/g, "/").replace(/\s+/g, " ").trim();

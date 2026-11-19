@@ -247,3 +247,12 @@ describe("merging by the posting's own city", () => {
     expect(baseTitle("Medical Director - Immunology", "Boston, MA")).toBe("Medical Director - Immunology");
   });
 });
+
+describe("uncapped report", () => {
+  it("max_report_items 0 shows every scored job, stretch and Track D included", () => {
+    const cfg = { ...config(), search: { ...config().search, max_report_items: 0 } };
+    const low = Array.from({ length: 8 }, (_, i) => scoreJob(card({ job_id: `s${i}` }), judgement({ job_id: `s${i}`, track_fit: 0, qualification_match: 0 }), cfg, "2026-10-27", false));
+    const d = scoreJob(card({ job_id: "d" }), judgement({ job_id: "d", track: "D", track_fit: 0, qualification_match: 0 }), cfg, "2026-10-27", false);
+    expect(selectForReport([...low, d], cfg)).toHaveLength(9);
+  });
+});

@@ -110,3 +110,23 @@ describe("employer signal", () => {
     expect(judgeOne({ company: "Acme Health" }).employer_signal).toBe(3);
   });
 });
+
+describe("Track E: health tech and tech sales", () => {
+  const salesQuery = config().tracks.find((t) => t.id === "E")!.queries[2]!;
+  it("core sales titles from the brief → 25", () => {
+    expect(judgeOne({ title: "Enterprise Account Executive, Health Systems" })).toMatchObject({ track: "E", track_fit: 25 });
+    expect(judgeOne({ title: "Account Executive, SaaS" })).toMatchObject({ track: "E", track_fit: 25 });
+    expect(judgeOne({ title: "Sales Development Representative" })).toMatchObject({ track: "E", track_fit: 25 });
+  });
+  it("a plain sales title found by a Track E search is adjacent (10)", () => {
+    expect(judgeOne({ title: "Account Executive, Mid-Market", query: salesQuery })).toMatchObject({ track: "E", track_fit: 10 });
+    expect(judgeOne({ title: "Account Executive, Mid-Market" }).exclude).toBe("off_target");
+  });
+  it("tech sales passes without health words once read; non-tech sales doesn't", () => {
+    expect(judgeOne({ title: "Account Executive, Mid-Market", query: salesQuery }, "Sell our cloud software platform to mid-market teams.").exclude).toBeNull();
+    expect(judgeOne({ title: "Account Executive, Mid-Market", query: salesQuery }, "Sell commercial insurance policies to restaurants.").exclude).toBe("off_target");
+  });
+  it("device field sales stays excluded", () => {
+    expect(judgeOne({ title: "Territory Manager - Surgical Sales", query: salesQuery }).exclude).toBe("device_sales");
+  });
+});
