@@ -31,8 +31,8 @@ describe("track fit", () => {
   it("quoted query phrase → 18", () => {
     expect(judgeOne({ title: "Director, Clinical AI Research & Evaluation" })).toMatchObject({ track: "A", track_fit: 18 });
   });
-  it("Track D is capped at 10", () => {
-    expect(judgeOne({ title: "Medical Science Liaison, Psychiatry" })).toMatchObject({ track: "D", track_fit: 10 });
+  it("Track D is capped at 10 outside CNS MSL", () => {
+    expect(judgeOne({ title: "Medical Science Liaison, Oncology" })).toMatchObject({ track: "D", track_fit: 10 });
   });
   it("off-target and implicit engineering titles are excluded", () => {
     expect(judgeOne({ title: "Clinical Research Coordinator" }).exclude).toBe("off_target");
@@ -41,7 +41,12 @@ describe("track fit", () => {
     expect(judgeOne({ title: "Senior Data Scientist - AI Engineering - Clinical Applications" }).exclude).toBe("engineering");
   });
   it("non-US location is excluded unless remote", () => {
-    expect(judgeOne({ location: "Toronto, Ontario, Canada" }).exclude).toBe("non_us");
+    expect(judgeOne({ location: "London, England, United Kingdom" }).exclude).toBe("non_us");
+    const ca = judgeOne({ location: "Toronto, Ontario, Canada" });
+    expect(ca.exclude).toBeNull();
+    expect(ca.gap).toContain("Canada: check work authorization");
+    expect(judgeOne({ location: "Mississauga, ON" }).gap).toContain("Canada");
+    expect(judgeOne({ location: "New York, NY" }).gap).not.toContain("Canada");
     expect(judgeOne({ location: "Shanghai, NC" }).exclude).toBe("non_us");
   });
   it("keeps query qualifiers: a Medical Director needs AI/digital to count as Track A", () => {

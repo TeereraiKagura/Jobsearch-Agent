@@ -1,6 +1,7 @@
 import type { ExclusionCounts } from "./screen.js";
 import { allJobIds } from "./normalize.js";
-import type { QueryCoverage, ScoredJob, SearchConfig, TrackId, Window } from "./types.js";
+import { rejectedName } from "./rejections.js";
+import type { CareerSiteStatus, QueryCoverage, ScoredJob, SearchConfig, TrackId, Window } from "./types.js";
 import { daysBetween } from "./window.js";
 
 export interface ReportInput {
@@ -16,6 +17,8 @@ export interface ReportInput {
   /** Every scored job, best first, including those cut from the report. Defaults to items. */
   all_scored?: ScoredJob[];
   coverage?: QueryCoverage[];
+  career_sites?: CareerSiteStatus[];
+  rejected_count?: number;
 }
 
 export interface MachineReadable {
@@ -44,6 +47,7 @@ const TRACK_HEADINGS: Record<TrackId, string> = {
   C: "Track C — Technology Commercialization",
   D: "Track D — Neuroscience Medical / Commercial",
   E: "Track E — Health Tech / Tech Sales",
+  F: "Track F — Life Sciences Consulting",
 };
 
 const cell = (s: string) => s.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
@@ -138,6 +142,8 @@ export function renderReport(input: ReportInput, config: SearchConfig): string {
     `Retrieved ${input.retrieved} · New after de-dup ${input.new_after_dedup} · Excluded ${totalExcluded} (engineering ${x.engineering}, device sales ${x.device_sales}, finance ${x.finance}, academic ${x.academic}, other ${x.other})`,
     `Scored ${scored} · Shown ${input.items.length} · Not shown ${scored - input.items.length} (all scored jobs: [${fullListName(w.run_date)}](${fullListName(w.run_date)}))`,
     `Not retrieved: ${input.not_retrieved.length ? input.not_retrieved.map((q) => `\`${q}\``).join("; ") : "none"}`,
+    ...(input.rejected_count === undefined ? [] : [`Rejected: ${input.rejected_count} jobs, each with its reason, in [${rejectedName(w.run_date)}](${rejectedName(w.run_date)})`]),
+    ...(input.career_sites?.length ? [`Career sites: ${input.career_sites.filter((s) => s.found !== null).length} of ${input.career_sites.length} read directly (details below)`] : []),
     ...(input.coverage?.length ? [coverageSummary(input.coverage)] : []),
     "",
     "## ★ Top 5 this run",
@@ -170,6 +176,11 @@ export function renderReport(input: ReportInput, config: SearchConfig): string {
   lines.push("", "## Notes");
   for (const n of notes(input, config)) lines.push(`- ${n}`);
   lines.push("- Next step: pick the roles to apply for and tailor the CV and cover letter to each (mirror the posting's language, most relevant bullets first, real gaps named briefly).");
+
+  if (input.career_sites?.length) {
+    lines.push("", "## Career sites", "| Company | US/Canada openings read | Note |", "|---|---|---|");
+    for (const s of input.career_sites) lines.push(`| ${cell(s.name)} | ${s.found ?? "**not read**"} | ${cell(s.note ?? "")} |`);
+  }
 
   if (input.coverage?.length) {
     lines.push("", "## Search coverage", "| Search | Loaded | LinkedIn's estimate | Reached the end |", "|---|---|---|---|");

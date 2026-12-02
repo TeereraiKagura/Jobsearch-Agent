@@ -35,7 +35,7 @@ async function main() {
       const context = await openBrowser(!flag("headed"));
       try {
         const page = context.pages()[0] ?? (await context.newPage());
-        const result = await retrieveQuery(page, config, query, window);
+        const result = await retrieveQuery(page, config, query, window, option("location"));
         if (!result) {
           console.log("Not retrieved (sign-in wall or no results).");
           return;

@@ -4,6 +4,8 @@ import { loadBrief, loadConfig, REPORTS_DIR, saveConfig } from "./config.js";
 import { allJobIds, normalize } from "./normalize.js";
 import { compareJobs, selectForReport } from "./rank.js";
 import { fullListName, machineReadable, renderFullList, renderReport, type ReportInput } from "./report.js";
+import { rejectedName, renderRejections, type Rejection } from "./rejections.js";
+import { retrieveCareerSites } from "./retrieve/careers.js";
 import { retrieveAll, type LinkedInRun } from "./retrieve/linkedin.js";
 import { retrieveViaWebSearch } from "./retrieve/websearch.js";
 import { RuleJudge } from "./score/heuristics.js";
@@ -29,6 +31,16 @@ export interface RunResult {
   report: string;
   items: ScoredJob[];
 }
+
+const EXCLUSION_REASONS: Record<string, string> = {
+  engineering: "engineering: software, ML or data engineering title",
+  device_sales: "device sales: device field-sales title",
+  finance: "finance: banking or trading title",
+  academic: "academic: faculty, postdoc or lecturer title",
+  non_us: "outside the US and Canada, and not remote",
+  off_target: "off target: title matches no target title or search phrase, or the posting has no health or tech context",
+};
+const exclusionReason = (exclude: string | null) => EXCLUSION_REASONS[exclude ?? "off_target"] ?? String(exclude);
 
 export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
   const log = opts.log ?? console.log;
@@ -62,8 +74,12 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
 
   try {
     // Steps 3-4: normalize, de-dup, rule-based screen
-    const norm = normalize(cards, config.seen_job_ids, window);
-    const { kept, excluded } = screen(norm.fresh, config);
+    // Career-site cards come first, so a merged role links to the company's own posting.
+    const careers = await retrieveCareerSites(config, runDate, browser?.context ?? null, log);
+    const norm = normalize([...careers.cards, ...cards], config.seen_job_ids, window, config.search.max_career_age_days);
+    const screened = screen(norm.fresh, config);
+    const { kept, excluded } = screened;
+    const rejected: Rejection[] = [...careers.rejected, ...norm.rejected, ...screened.rejected];
     log(`Retrieved ${norm.retrieved}, new ${norm.fresh.length}, rule-excluded ${norm.fresh.length - kept.length}`);
 
     // Step 5: first-pass score from title + snippet
@@ -76,8 +92,12 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     const scored = new Map<string, ScoredJob>();
     for (const card of kept) {
       const j = judgements.get(card.job_id);
-      if (!j) continue;
+      if (!j) {
+        rejected.push({ card, stage: "not scored", reason: "scoring failed; retried next run" });
+        continue;
+      }
       if (j.exclude || !j.track) {
+        rejected.push({ card, stage: "scoring", reason: exclusionReason(j.exclude) });
         excluded[j.exclude === "engineering" || j.exclude === "device_sales" || j.exclude === "finance" || j.exclude === "academic" ? j.exclude : "other"]++;
         continue;
       }
@@ -87,7 +107,7 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     // Deep read: open the full posting only for first-pass scores at or above the threshold,
     // best first, capped to keep runs short and page loads few.
     const deep = [...scored.values()]
-      .filter((s) => s.score >= config.scoring.deep_read_threshold)
+      .filter((s) => s.score >= config.scoring.deep_read_threshold && !s.card.no_detail)
       .sort((a, b) => b.score - a.score)
       .slice(0, config.search.max_deep_reads ?? 40)
       .map((s) => s.card);
@@ -102,6 +122,7 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
           if (!j) continue;
           if (j.exclude || !j.track) {
             scored.delete(card.job_id);
+            rejected.push({ card, stage: "full posting", reason: exclusionReason(j.exclude) });
             excluded.other++;
           } else {
             scored.set(card.job_id, scoreJob(card, j, config, runDate, true));
@@ -113,6 +134,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     // Steps 6-7: rank, select, write
     const allScored = [...scored.values()].sort((a, b) => compareJobs(a, b, config));
     const items = selectForReport(allScored, config);
+    const shown = new Set(items.map((j) => j.card.job_id));
+    for (const j of allScored) if (!shown.has(j.card.job_id)) rejected.push({ card: j.card, stage: "report limit", reason: `scored ${j.score}; cut by the report limit` });
     const input: ReportInput = {
       window,
       source: `${source} · Scoring: ${opts.scorer === "claude" ? "Claude" : "rule-based"}`,
@@ -124,6 +147,8 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
       unscored,
       all_scored: allScored,
       coverage: browser?.coverage,
+      career_sites: careers.status,
+      rejected_count: rejected.length,
     };
     const report = renderReport(input, config);
 
@@ -132,6 +157,7 @@ export async function runSearch(opts: RunOptions = {}): Promise<RunResult> {
     fs.writeFileSync(reportPath, report, "utf8");
     fs.writeFileSync(path.join(REPORTS_DIR, `${runDate}.json`), JSON.stringify(machineReadable(input), null, 2), "utf8");
     fs.writeFileSync(path.join(REPORTS_DIR, fullListName(runDate)), renderFullList(input), "utf8");
+    fs.writeFileSync(path.join(REPORTS_DIR, rejectedName(runDate)), renderRejections(rejected), "utf8");
     log(`Report: ${reportPath} (${items.length} of ${allScored.length} scored jobs)`);
 
     // Persist: the ledger only grows with IDs actually shown, and only on a real run.

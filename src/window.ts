@@ -34,7 +34,8 @@ export function planWindow(config: SearchConfig, runDate: string): Window {
 export function ageTextToDate(ageText: string, runDate: string): string | null {
   const text = ageText.toLowerCase();
   if (/just now|moments? ago|minute|hour|today/.test(text)) return runDate;
-  const m = text.match(/(\d+)\s*(day|week|month)/);
+  if (/yesterday/.test(text)) return addDays(runDate, -1);
+  const m = text.match(/(\d+)\+?\s*(day|week|month)/);
   if (!m) return null;
   const n = parseInt(m[1]!, 10);
   const perUnit = { day: 1, week: 7, month: 30 }[m[2] as "day" | "week" | "month"];

@@ -95,7 +95,7 @@ export function parseBriefTracks(brief: string): Map<TrackId, Pattern[]> {
   for (const line of brief.split(/\r?\n/)) {
     const heading = line.match(/^#{1,4}\s+(.*)/);
     if (heading) {
-      const m = heading[1]!.match(/^Track\s+([A-E])\b/);
+      const m = heading[1]!.match(/^Track\s+([A-F])\b/);
       track = m ? (m[1] as TrackId) : null;
       continue;
     }
@@ -141,6 +141,13 @@ const GAP_RULES: [RegExp, RegExp][] = [
   [/functional|longevity/i, /\b(functional medicine|longevity|healthspan)\b/i],
 ];
 
+/** CNS in a job title. Excludes neuro-oncology and neuroendocrine, which are oncology. */
+const CNS_TITLE = /\b(psychiatr\w*|neuro(?!-?onc|-?endocrine)\w*|CNS|mental health|depress\w*|MDD|TRD|schizophreni\w*|bipolar|alzheimer\w*|dementia|parkinson\w*|movement disorders?|epilep\w*|migraine|narcolepsy|sleep|insomnia|ADHD|tardive|multiple sclerosis|ALS|gMG|NMOSD)\b/i;
+const MSL_TITLE = /\b(medical science liaisons?|MSLs?)\b/i;
+
+/** Canadian locations are in scope, but work authorization there isn't covered by the brief. */
+const CANADA = /\b(canada|toronto|ontario|vancouver|montr[eé]al|calgary|ottawa|edmonton|winnipeg|mississauga|quebec|british columbia|alberta)\b|,\s*(ON|BC|QC|AB|MB|SK|NS|NB|NL|PE)\b/i;
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function gapMatcher(label: string): RegExp {
@@ -173,7 +180,7 @@ const IMPLICIT_ENGINEERING = /\b(engineer\w*|developer|programmer|devops|archite
 const ALWAYS_ENGINEERING = /\b(data scientist|applied scientist|machine learning|ML|software|AI engineering|data engineer\w*)\b/i;
 const IMPLICIT_ACADEMIC = /\b(professor|faculty|postdoc\w*|lecturer|tenure[- ]track)\b/i;
 const IMPLICIT_FINANCE = /\b(banking|banker|equity research|hedge fund|wealth management|trader)\b/i;
-const NON_US = /\b(canada|toronto|ontario|vancouver|united kingdom|england|london|ireland|india|germany|france|netherlands|switzerland|singapore|australia|mexico|brazil|china|shanghai|beijing|japan|tokyo|korea|seoul)\b/i;
+const NON_US = /\b(united kingdom|england|london|ireland|india|germany|france|netherlands|switzerland|singapore|australia|mexico|brazil|china|shanghai|beijing|japan|tokyo|korea|seoul)\b/i;
 /** A deep-read posting with none of these words isn't a health role ("Licensing Manager" at a toy company). */
 const HEALTH_CONTEXT = /\b(health\w*|medic\w*|clinic\w*|biotech\w*|pharma\w*|lifescience|life sciences?|therapeut\w*|patients?|biolog\w*|hospital\w*|neuro\w*|psychiatr\w*|diseases?|drugs?|diagnos\w*)\b/i;
 /** The sales track also takes general tech sales, so a tech context is enough there. */
@@ -208,6 +215,7 @@ export class RuleJudge {
   private preferredEmployers: string[];
   /** The track whose name says "sales" (Track E), if configured. */
   private salesTrack: TrackId | undefined;
+  private cnsCompanies: string[];
 
   constructor(private config: SearchConfig, brief: string) {
     this.core = parseBriefTracks(brief);
@@ -227,6 +235,7 @@ export class RuleJudge {
       this.distinct.set(t.id, tokens);
       for (const q of t.queries) this.queryTrack.set(q, t.id);
     }
+    this.cnsCompanies = (config.career_sites ?? []).filter((s) => s.cns).map((s) => s.name.toLowerCase());
     this.salesTrack = config.tracks.find((t) => /\bsales\b/i.test(t.name))?.id;
     this.gaps = config.scoring.known_gaps.map((label) => ({ label, re: gapMatcher(label) }));
     this.preferredEmployers = (config.scoring.preferred_employers ?? parseAppliedCompanies(brief)).map((c) => c.toLowerCase());
@@ -250,6 +259,11 @@ export class RuleJudge {
     if (own && own === this.salesTrack && SALES_TITLE.test(card.title) && !matches.some((m) => m.track === own)) {
       const name = this.config.tracks.find((t) => t.id === own)!.name;
       matches.push({ track: own, fit: 10, reason: `sales role found by a ${name} search`, core: false });
+    }
+    // CNS MSL roles are a priority again, so they get full track fit instead of Track D's cap.
+    const cnsCompany = this.cnsCompanies.some((c) => card.company.toLowerCase().startsWith(c));
+    if (MSL_TITLE.test(card.title) && (CNS_TITLE.test(card.title) || cnsCompany) && this.config.tracks.some((t) => t.id === "D")) {
+      matches.push({ track: "D", fit: 25, reason: CNS_TITLE.test(card.title) ? "core CNS MSL title" : "MSL role at a CNS company", core: true });
     }
     if (!matches.length) return null;
     const prio = (id: TrackId) => this.config.tracks.find((t) => t.id === id)?.priority ?? 99;
@@ -342,7 +356,8 @@ export class RuleJudge {
       uses.length ? `uses ${uses.join(", ")}` : "",
       mdWanted ? "MD/physician requested" : "",
     ].filter(Boolean).join("; ");
-    const gap = found.length ? found.join("; ") : description ? "none found in posting" : "not checked (title only)";
+    const gaps = [...found, ...(CANADA.test(card.location) ? ["Canada: check work authorization"] : [])];
+    const gap = gaps.length ? gaps.join("; ") : description ? "none found in posting" : "not checked (title only)";
 
     return {
       ...base,

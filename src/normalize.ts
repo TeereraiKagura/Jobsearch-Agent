@@ -1,5 +1,6 @@
+import type { Rejection } from "./rejections.js";
 import type { JobCard, Window } from "./types.js";
-import { ageTextToDate } from "./window.js";
+import { addDays, ageTextToDate } from "./window.js";
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -86,30 +87,36 @@ export interface NormalizeResult {
   retrieved: number;
   already_seen: number;
   too_old: number;
+  rejected: Rejection[];
 }
 
 /**
  * Step 3: drop seen IDs, drop anything posted before the window, then merge the same
  * role listed in several places.
  */
-export function normalize(cards: JobCard[], seenIds: Iterable<string>, window: Window): NormalizeResult {
+export function normalize(cards: JobCard[], seenIds: Iterable<string>, window: Window, maxCareerAgeDays = 60): NormalizeResult {
+  const rejected: Rejection[] = [];
   const seen = new Set(seenIds);
   const byId = new Map<string, JobCard>();
   for (const c of cards) if (!byId.has(c.job_id)) byId.set(c.job_id, c);
   const unique = [...byId.values()];
 
   const unseen = unique.filter((c) => !seen.has(c.job_id));
+  for (const c of unique) if (seen.has(c.job_id)) rejected.push({ card: c, stage: "already seen", reason: "shown in an earlier report" });
   let tooOld = 0;
   const inWindow: JobCard[] = [];
   for (const c of unseen) {
     const posted = c.posted ?? ageTextToDate(c.age_text, window.run_date);
     // Unknown dates are kept: the search URL already filtered by recency.
-    if (posted && posted < window.since) {
+    // Career sites list everything still open, so "new" there means not shown before.
+    const oldest = c.source === "career" ? addDays(window.run_date, -maxCareerAgeDays) : window.since;
+    if (posted && posted < oldest) {
       tooOld++;
+      rejected.push({ card: { ...c, posted }, stage: "too old", reason: `posted ${posted}, before ${oldest}` });
       continue;
     }
     inWindow.push({ ...c, posted });
   }
 
-  return { fresh: mergeRoles(inWindow), retrieved: unique.length, already_seen: unique.length - unseen.length, too_old: tooOld };
+  return { fresh: mergeRoles(inWindow), retrieved: unique.length, already_seen: unique.length - unseen.length, too_old: tooOld, rejected };
 }

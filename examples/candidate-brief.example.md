@@ -48,9 +48,10 @@ Rule-based scoring reads these bullet lists as target titles: separate titles wi
 - Corporate Partnerships (university tech ventures) · Venture Development · Translational / accelerator programs (e.g. SPARK)
 - Business Development & Licensing in health/medical contexts
 
-### Track D — Neuroscience Medical / Commercial *(lower priority)*
+### Track D — Neuroscience Medical / Commercial *(CNS MSL is high priority; the rest is lower priority)*
 - MSL (CNS, psychiatry, neurology) · Medical Director / Global Medical (psychiatry, neuroscience) · Medical Affairs strategy
 - Commercial / sales-adjacent neuroscience roles (e.g. Therapeutic Specialist)
+- Thought Leader Liaison · Thought Leader Manager
 
 
 ### Track E — Health Tech / Tech Sales *(added Nov 19, 2026)*
@@ -59,6 +60,9 @@ Rule-based scoring reads these bullet lists as target titles: separate titles wi
 - Life Sciences Account Executive · Pharma Account Executive (SaaS / data / AI)
 - Tech sales: Account Executive (SaaS / AI) · Sales Development Representative · Business Development Representative · Solutions Consultant · Customer Success Manager (healthcare)
 _Device field sales and OR case support stay excluded (see Default exclusions)._
+
+### Track F — Life Sciences Consulting *(added Nov 24, 2026)*
+- Commercial Strategy Consultant · Life Sciences Consultant · Life Sciences Strategy Consultant · Pharma Strategy Consultant · Launch Strategy Consultant
 
 ## 3. Default exclusions
 - e.g. pure software / ML engineering roles requiring production code

@@ -1,4 +1,4 @@
-export type TrackId = "A" | "B" | "C" | "D" | "E";
+export type TrackId = "A" | "B" | "C" | "D" | "E" | "F";
 
 export interface Track {
   id: TrackId;
@@ -14,6 +14,8 @@ export interface SearchConfig {
   schedule: { days: string[]; time_local: string; timezone: string };
   search: {
     url_template: string;
+    /** LinkedIn locations, each searched separately (default: United States). */
+    locations?: string[];
     canonical_job_url: string;
     recency_codes: Record<string, string>;
     default_window_days: number;
@@ -25,6 +27,8 @@ export interface SearchConfig {
     max_deep_reads?: number;
     /** Most "load more" rounds per search (default 8). */
     max_scroll_rounds?: number;
+    /** Oldest career-site posting to report, in days (default 60). */
+    max_career_age_days?: number;
   };
   tracks: Track[];
   exclusions: {
@@ -45,6 +49,32 @@ export interface SearchConfig {
     preferred_employers?: string[];
   };
   seen_job_ids: string[];
+  career_sites?: CareerSite[];
+}
+
+/** A company checked directly. "linkedin" means its own site refuses automated access. */
+export interface CareerSite {
+  name: string;
+  type: "smartrecruiters" | "greenhouse" | "workday" | "lundbeck" | "sitemap" | "ukg" | "page" | "linkedin";
+  /** Company or tenant ID on the platform. */
+  id?: string;
+  /** Page, feed or sitemap URL (for Workday, the host). */
+  url?: string;
+  board?: string;
+  facets?: Record<string, string[]>;
+  /** Search terms, or for a sitemap, words the job's URL must contain. */
+  terms?: string[];
+  /** Extra LinkedIn search for this company. */
+  linkedin_query?: string;
+  /** Works only in CNS, so its MSL roles count as CNS even when the title doesn't say so. */
+  cns?: boolean;
+}
+
+export interface CareerSiteStatus {
+  name: string;
+  /** Openings read, or null if the site couldn't be read. */
+  found: number | null;
+  note?: string;
 }
 
 /** One result card as read from a search page, before any judgement. */
@@ -61,6 +91,10 @@ export interface JobCard {
   url: string;
   query: string;
   also_listed_in: string[];
+  /** Set for jobs read from a company career site, which aren't limited to the recency window. */
+  source?: "career";
+  /** The URL is a shared listing page, so there is no posting to open. */
+  no_detail?: boolean;
   /** Other listings of this role (other territories or levels) merged into this row. */
   merged_jobs?: { job_id: string; url: string; location: string }[];
 }

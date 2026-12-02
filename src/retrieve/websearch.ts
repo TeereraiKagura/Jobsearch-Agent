@@ -41,7 +41,7 @@ export async function retrieveViaWebSearch(config: SearchConfig, window: Window,
       const messages: Anthropic.MessageParam[] = [
         {
           role: "user",
-          content: `Find job postings in the United States (or remote-US) posted on or after ${window.since} for this search track: "${track.name}". Example searches: ${track.queries.map((q) => `(${q})`).join(" ; ")}.
+          content: `Find job postings in the United States or Canada (or remote in either) posted on or after ${window.since} for this search track: "${track.name}". Example searches: ${track.queries.map((q) => `(${q})`).join(" ; ")}.
 Look at LinkedIn Jobs, company career pages, Greenhouse, Lever, Ashby, venturecapitalcareers.com.
 Only include a posting if the page you found shows it is open and posted inside the window. Never guess.
 Finish with one JSON code block: {"postings":[{"title","company","location","posted":"YYYY-MM-DD"|null,"url"}]}`,

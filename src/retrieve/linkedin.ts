@@ -18,8 +18,9 @@ export async function openBrowser(headless = true): Promise<BrowserContext> {
   });
 }
 
-export function searchUrl(config: SearchConfig, query: string, window: Window): string {
+export function searchUrl(config: SearchConfig, query: string, window: Window, location = "United States"): string {
   return config.search.url_template
+    .replace("{location}", encodeURIComponent(location))
     .replace("{query}", encodeURIComponent(query))
     .replace("{recency}", window.recency_code);
 }
@@ -112,8 +113,9 @@ export async function retrieveQuery(
   config: SearchConfig,
   query: string,
   window: Window,
+  location?: string,
 ): Promise<QueryResult | null> {
-  const url = searchUrl(config, query, window);
+  const url = searchUrl(config, query, window, location);
   for (let attempt = 0; attempt <= config.search.authwall_retries; attempt++) {
     if (attempt > 0) await pause(5000, 9000);
     try {
@@ -124,7 +126,7 @@ export async function retrieveQuery(
       const { raw, reachedEnd } = await loadCards(page, config.search.max_scroll_rounds ?? 8);
       const cards = parseRawCards(raw, query, config.search.canonical_job_url);
       if (cards.length > 0) {
-        return { cards, coverage: { query, loaded: cards.length, estimate, reached_end: reachedEnd } };
+        return { cards, coverage: { query: location && location !== "United States" ? `${query} [${location}]` : query, loaded: cards.length, estimate, reached_end: reachedEnd } };
       }
     } catch (err) {
       console.warn(`  ! ${(err as Error).message.split("\n")[0]}`);
@@ -138,6 +140,11 @@ export async function readPosting(page: Page, url: string): Promise<string | nul
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
     if (isAuthwall(page.url())) return null;
+    if (!/linkedin\.com/.test(url)) {
+      await page.waitForTimeout(4000);
+      const body = (await page.evaluate("(document.querySelector('main, [role=main]') || document.body).innerText")) as string;
+      return body.trim().slice(0, 12_000) || null;
+    }
     await page.waitForSelector(".show-more-less-html__markup, .description__text, .jobs-description__content, #job-details", { timeout: 10_000 }).catch(() => undefined);
     const text = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>(".show-more-less-html__markup, .description__text, .jobs-description__content, #job-details");
@@ -155,6 +162,7 @@ export interface LinkedInRun {
   not_retrieved: string[];
   coverage: QueryCoverage[];
   descriptions: (urls: string[]) => Promise<Map<string, string>>;
+  context: BrowserContext;
   close: () => Promise<void>;
 }
 
@@ -164,17 +172,22 @@ export async function retrieveAll(config: SearchConfig, window: Window, log = co
   const cards: JobCard[] = [];
   const notRetrieved: string[] = [];
   const coverage: QueryCoverage[] = [];
-  const queries = config.tracks.flatMap((t) => t.queries.map((q) => ({ track: t.id, q })));
-  for (const [i, { track, q }] of queries.entries()) {
-    log(`[${i + 1}/${queries.length}] Track ${track}: ${q}`);
-    const found = await retrieveQuery(page, config, q, window);
+  const base: { track: string; q: string }[] = [
+    ...config.tracks.flatMap((t) => t.queries.map((q) => ({ track: `Track ${t.id}`, q }))),
+    ...(config.career_sites ?? []).flatMap((s) => (s.linkedin_query ? [{ track: "Watchlist", q: s.linkedin_query }] : [])),
+  ];
+  // Each location is a separate search, so Canada gets its own results instead of sharing the US limit.
+  const queries = (config.search.locations ?? ["United States"]).flatMap((location) => base.map((x) => ({ ...x, location })));
+  for (const [i, { track, q, location }] of queries.entries()) {
+    log(`[${i + 1}/${queries.length}] ${track} (${location}): ${q}`);
+    const found = await retrieveQuery(page, config, q, window, location);
     if (found) {
       log(`  ${found.cards.length} cards${found.coverage.reached_end ? "" : ` (stopped before the end; LinkedIn estimates ${found.coverage.estimate ?? "unknown"})`}`);
       cards.push(...found.cards);
       coverage.push(found.coverage);
     } else {
       log("  not retrieved (sign-in wall or no results)");
-      notRetrieved.push(q);
+      notRetrieved.push(location === "United States" ? q : `${q} [${location}]`);
     }
     await pause(3000, 7000);
   }
@@ -191,6 +204,7 @@ export async function retrieveAll(config: SearchConfig, window: Window, log = co
       }
       return out;
     },
+    context,
     close: () => context.close(),
   };
 }

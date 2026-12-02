@@ -11,7 +11,7 @@
     "timezone": "Africa/Johannesburg"
   },
   "search": {
-    "url_template": "https://www.linkedin.com/jobs/search/?keywords={query}&location=United%20States&f_TPR={recency}&sortBy=DD",
+    "url_template": "https://www.linkedin.com/jobs/search/?keywords={query}&location={location}&f_TPR={recency}&sortBy=DD",
     "canonical_job_url": "https://www.linkedin.com/jobs/view/{job_id}",
     "recency_codes": {
       "1d": "r86400",
@@ -23,7 +23,12 @@
     "max_window_days": 14,
     "max_report_items": 40,
     "authwall_retries": 1,
-    "max_scroll_rounds": 8
+    "max_scroll_rounds": 8,
+    "max_career_age_days": 60,
+    "locations": [
+      "United States",
+      "Canada"
+    ]
   },
   "tracks": [
     {
@@ -67,7 +72,8 @@
       "queries": [
         "\"Medical Science Liaison\" psychiatry OR neurology OR neuroscience OR CNS",
         "\"Global Medical\" neuroscience OR psychiatry OR \"medical affairs\" psychiatry director",
-        "\"Medical Science Liaison\""
+        "\"Medical Science Liaison\"",
+        "\"Thought Leader Liaison\" OR \"Thought Leader Manager\""
       ]
     },
     {
@@ -78,6 +84,14 @@
         "\"healthcare sales\" OR \"health tech sales\" OR \"digital health sales\" OR \"account executive\" healthcare",
         "\"enterprise account executive\" health OR \"clinical sales\" OR \"solutions consultant\" healthcare OR \"life sciences\" account executive",
         "\"account executive\" SaaS OR \"account executive\" AI OR \"sales development representative\" OR \"business development representative\""
+      ]
+    },
+    {
+      "id": "F",
+      "name": "Life Sciences Consulting",
+      "priority": 6,
+      "queries": [
+        "\"commercial strategy\" consultant \"life sciences\" OR \"life sciences consultant\" OR \"pharma strategy consultant\" OR \"launch strategy\" consultant pharma"
       ]
     }
   ],
@@ -162,5 +176,88 @@
       "global_public_health": 1
     }
   },
-  "seen_job_ids": []
+  "seen_job_ids": [],
+  "career_sites": [
+    {
+      "name": "AbbVie",
+      "type": "smartrecruiters",
+      "id": "AbbVie",
+      "terms": [
+        "liaison",
+        "medical affairs",
+        "neuroscience",
+        "business development",
+        "digital health"
+      ]
+    },
+    {
+      "name": "Compass Pathways",
+      "type": "greenhouse",
+      "id": "compasspathways",
+      "cns": true
+    },
+    {
+      "name": "Amgen",
+      "type": "sitemap",
+      "url": "https://careers.amgen.com/en/sitemap.xml",
+      "terms": [
+        "liaison",
+        "thought leader"
+      ]
+    },
+    {
+      "name": "Inventiva",
+      "type": "page",
+      "url": "https://apply.mix-talent.com/inventiva"
+    },
+    {
+      "name": "Vanda",
+      "type": "ukg",
+      "url": "https://recruiting.ultipro.com/VAN1011VANP/JobBoard/71a647a6-b80b-48a6-b60f-7159443cfd30/",
+      "cns": true
+    },
+    {
+      "name": "Lundbeck",
+      "type": "lundbeck",
+      "url": "https://www.lundbeck.com/content/lundbeck-com/americas/united-states/en/careers/your-job/job-opportunities/jcr:content/root/responsivegrid/responsivegrid/jobfinder.model.json",
+      "cns": true
+    },
+    {
+      "name": "TMAC",
+      "type": "linkedin",
+      "linkedin_query": "\"Medical Science Liaison\" \"The Medical Affairs Company\""
+    },
+    {
+      "name": "Supernus",
+      "type": "ukg",
+      "url": "https://supernus.rec.pro.ukg.net/SUP1013SUPR/JobBoard/0ba1c63b-6f87-401f-a48b-9dc4fbd8561a/",
+      "cns": true
+    },
+    {
+      "name": "Bristol Myers Squibb",
+      "type": "workday",
+      "url": "bristolmyerssquibb.wd5.myworkdayjobs.com",
+      "id": "bristolmyerssquibb",
+      "board": "BMS",
+      "terms": [
+        "liaison",
+        "medical affairs",
+        "neuroscience",
+        "business development"
+      ]
+    },
+    {
+      "name": "Johnson & Johnson",
+      "type": "workday",
+      "url": "jj.wd5.myworkdayjobs.com",
+      "id": "jj",
+      "board": "JJ",
+      "terms": [
+        "medical science liaison",
+        "thought leader liaison",
+        "medical affairs neuroscience",
+        "business development"
+      ]
+    }
+  ]
 }

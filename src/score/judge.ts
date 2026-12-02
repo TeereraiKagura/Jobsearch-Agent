@@ -8,7 +8,7 @@ const BATCH_SIZE = 20;
 
 const JudgementSchema = z.object({
   job_id: z.string(),
-  track: z.enum(["A", "B", "C", "D", "E"]).nullable(),
+  track: z.enum(["A", "B", "C", "D", "E", "F"]).nullable(),
   exclude: z.enum(["engineering", "device_sales", "finance", "academic", "non_us", "off_target"]).nullable(),
   track_fit: z.number(),
   qualification_match: z.number(),
@@ -46,18 +46,18 @@ ${tracks}
 - device_sales: medtech field clinical specialist / case-support roles that are really device sales or OR support
 - finance: investment banking, equity research, hedge fund, PE buyout associate
 - academic: tenure-track faculty, postdocs, academic research-only
-- non_us: outside the United States and not remote-US
+- non_us: outside the United States and Canada, and not remote in either
 - off_target: fits none of the tracks
 Roles that require an active US medical licence, PharmD-only or RN-only as a HARD requirement are NOT excluded: set "hard_requirement_gap" to a short phrase naming it, else null.
 
 ## Criteria to score
-- track_fit (0-25): 25 = core target title for Track A/B/C/E; 18 = close variant; 10 = adjacent (Track D, or loosely related); 0 = off-target. Track E includes general tech sales outside healthcare.
+- track_fit (0-25): 25 = core target title for Track A/B/C/E/F, or an MSL role in CNS (Track D); 18 = close variant; 10 = adjacent (the rest of Track D, or loosely related); 0 = off-target. Track E includes general tech sales outside healthcare.
 - qualification_match (0-25): start 25; -5 per preferred qualification she lacks; -10 per required qualification she lacks (use the brief's Known gaps); +5 if MD/physician is explicitly requested or preferred; cap 25, floor 0. With only a title and snippet, score what you can infer and don't invent requirements.
 - differentiators: true only where the role would directly use that strength.
 - employer_signal (1, 3 or 5): 5 = mission-aligned leader in clinical AI, mental health, neuro, or a top healthcare investor; 3 = solid; 1 = unknown or recruiter-only.
-- remote: true if the posting says remote-US, false if it says onsite/hybrid, null if unknown.
+- remote: true if the posting says remote (US or Canada), false if it says onsite/hybrid, null if unknown.
 - why: one line on why it fits, mirroring the posting's own language.
-- gap: one line naming the main real gap, or "none".
+- gap: one line naming the main real gap, or "none". For a role in Canada, include "Canada: check work authorization".
 
 ## Hard rules
 - Never claim the candidate has anything listed under Known gaps.
